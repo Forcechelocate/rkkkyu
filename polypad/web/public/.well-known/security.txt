@@ -1,0 +1,7 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+Contact: mailto:jon@dasheco.xyz
+Contact: https://github.com/polydash-labs/Polydash/security/advisories/new
+Contact: https://t.me/seal_911_bot
+Policy: https://polypad.family/security
+Expires: 2027-11-18T00:00:00.000Z
+Preferred-Languages: en

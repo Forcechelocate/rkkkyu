@@ -1,0 +1,106 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+bytecode_hash = "ipfs"
+remappings = [
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+    "forge-std/=lib/forge-std/src/",
+    "@uniswap/v4-core/=lib/v4-core/",
+    "@safe-global/safe-contracts/=lib/safe-contracts/",
+    "@account-abstraction/contracts/=lib/account-abstraction/contracts/",
+]
+# The floor vault and buyback modules were deployed with solc 0.8.26 (exact pragma) and evm cancun, and they
+# integrate with Uniswap V4 (transient storage), so tests execute on cancun. The pre-existing modules keep the
+# paris target they have always been compiled with. The compiler version follows each file's exact pragma.
+additional_compiler_profiles = [
+    {name = "paris", evm_version = "paris"},
+    {name = "no-ir", via_ir = false},
+    {name = "no-ir-nometa", via_ir = false, bytecode_hash = "None"},
+]
+compilation_restrictions = [
+    {paths = "src/PolydashStakingFactory.sol", evm_version = "paris"},
+    {paths = "src/PolydashStakingPool.sol", evm_version = "paris"},
+    {paths = "src/v2/**", evm_version = "paris"},
+    {paths = "src/nftstaking/**", evm_version = "paris"},
+    {paths = "src/vesting/**", evm_version = "paris"},
+    {paths = "src/bond/**", evm_version = "paris"},
+    {paths = "src/gatedmint/**", evm_version = "paris"},
+    {paths = "src/treasury/**", evm_version = "paris"},
+    {paths = "src/fund/FundFactory.sol", evm_version = "paris"},
+    {paths = "src/fund/FundNFT.sol", evm_version = "paris"},
+    {paths = "src/fund/FundVault.sol", evm_version = "paris"},
+    # src/fund/phase2/Interfaces.sol is interfaces only (no bytecode, nothing deployed from
+    # it), so it is deliberately left unrestricted: the cancun growth contracts import it
+    # alongside v4-core, and a paris restriction on it would make their import graphs
+    # uncompilable (paris vs v4-core's min cancun).
+    {paths = "src/fund/phase2/ChainlinkNavFeed.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundAllowlist.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundFactoryInvest.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundNFTInvest.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundSpawn.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundSwapFacet.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundVaultInvest.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/FundVaultStore.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/NAVReader.sol", evm_version = "paris"},
+    {paths = "src/fund/phase2/UniswapV3RouterAdapter.sol", evm_version = "paris"},
+    {paths = "src/fund/phase3/**", evm_version = "paris"},
+    {paths = "src/fund/phase4/**", evm_version = "paris"},
+    {paths = "src/floorvault/**", min_evm_version = "cancun"},
+    {paths = "src/buyback/**", min_evm_version = "cancun"},
+    {paths = "src/fund/growth/**", min_evm_version = "cancun"},
+    {paths = "lib/v4-core/**", min_evm_version = "cancun"},
+    # safe-contracts v1.4.1 (agent wallets): Safe.sol's execTransaction hits a
+    # Yul stack-too-deep error under via_ir. The live Safe contracts on 4663
+    # were compiled by Safe, not by this repo; only the interfaces/ABIs
+    # matter here, so the lib compiles without IR. Our agent-wallet contracts
+    # (src/agent-wallet/**) keep the default via_ir build.
+    {paths = "lib/safe-contracts/**", via_ir = false},
+    # PolypadSessionKeyModuleV3 migration (PR #66, review round 2, item P1): pin the compiler AND the
+    # pipeline for the two contracts that get deployed, so the runtime code hashes hard-coded in
+    # script/agent-wallet/session_key_v3_migration.py do not depend on which solc happens to be
+    # installed or which profile builds them. The pinned hashes are the no-IR build (solc 0.8.38,
+    # optimizer 200 runs, evm cancun); without via_ir = false the default profile (via_ir = true)
+    # builds different bytecode. bytecode_hash = "None" is load-bearing (Dec 21, 2026): with the
+    # default ipfs metadata hash, the runtime code embeds a hash of the compilation job's source
+    # set, so forge test, forge script deploy and a standalone build each produced a DIFFERENT
+    # runtime hash for identical source (0x53b40a04… / 0xd6a3d1bf… / 0x9ce23bb0… vs pinned
+    # 0x4856b0fc…) and the PolypadV3PinnedHashes guard could never pass. With no metadata hash the
+    # runtime code is context-independent: identical in every build context, code body byte-for-byte
+    # the reviewed build (only the 41-byte ipfs metadata trailer is gone).
+    # The rest of the repo keeps following each file's pragma (several files use exact older pragmas).
+    {paths = "src/agent-wallet/PolypadSessionKeyModuleV3.sol", version = "=0.8.38", via_ir = false, bytecode_hash = "None"},
+    {paths = "src/agent-wallet/PolypadAgent4337ModuleV3.sol", version = "=0.8.38", via_ir = false, bytecode_hash = "None"},
+    {paths = "script/agent-wallet/DeploySessionKeyV3.s.sol", version = "=0.8.38"},
+]
+
+[profile.default.fuzz]
+runs = 1000
+
+[profile.ci.fuzz]
+runs = 5000
+
+[rpc_endpoints]
+robinhood = "${ROBINHOOD_RPC_URL}"
+
+[fmt]
+line_length = 120
+tab_width = 4
+bracket_spacing = false
+int_types = "long"
+quote_style = "double"
+number_underscore = "thousands"
+# src/ is kept byte-identical to the verified deployed source (metadata hash).
+ignore = ["src/**/*.sol"]
+
+# Fork tests for the creator contracts: deployed Robinhood Chain contracts use PUSH0, so run with cancun.
+# FORK_RPC=https://rpc.mainnet.chain.robinhood.com FOUNDRY_PROFILE=fork forge test --match-contract Fork
+[profile.fork]
+evm_version = "cancun"
